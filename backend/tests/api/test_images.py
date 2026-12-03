@@ -61,3 +61,19 @@ def test_upload_rejects_unsupported_format(client, filename, mime_type):
         "detail": "Formato não aceito. Use PNG, JPG, JPEG, GIF ou WEBP.",
         "code": "INVALID_MIME_TYPE",
     }
+
+@pytest.mark.parametrize(
+    "size,status_code",
+    [
+        (10 * 1024 * 1024, 201),
+        (10 * 1024 * 1024 + 1, 400),
+    ],
+)
+def test_upload_size_limit(client, size, status_code):
+    files = {"file": ("foto.png", io.BytesIO(b"0" * size), "image/png")}
+
+    response = client.post("/images/", files=files)
+
+    assert response.status_code == status_code
+    if status_code == 400:
+        assert response.json()["code"] == "FILE_TOO_LARGE"
