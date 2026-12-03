@@ -162,7 +162,7 @@ Isso irá inicializar **4 serviços** automaticamente:
 ### Funcionalidades Implementadas (Obrigatórias e Bônus)
 - **Autenticação**: Cadastro e login (email e senha) gerenciados pelo Clerk. Sessão é persistente durante o uso. Ações do backend (upload, listagem, deleção) são estritamente restritas ao usuário autenticado validando o JWT (JWKS).
 - **Página Principal (Meus Arquivos)**: Lista arquivos em cards com nome original, tamanho formatado e data de upload. Oferece botões dedicados de ação: Visualizar, Download e Deletar.
-- **Upload de Arquivos**: Interface via formulário (Drag & Drop ou clique). Validação rigorosa de segurança limitando a 10MB e restringindo aos tipos aceitos (`.png`, `.jpg`, `.jpeg`, `.gif`, `.pdf`, `.txt`). Feedback visual de loading, sucesso e tratamento de erros.
+- **Upload de Arquivos**: Interface via formulário (Drag & Drop ou clique). Validação rigorosa de segurança limitando a 10MB e restringindo aos tipos aceitos (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`). Feedback visual de loading, sucesso e tratamento de erros.
 - **Download / Visualização de Arquivos**: Geração de **Links com Expiração** (Presigned URLs via S3/LocalStack). O download é restrito apenas aos arquivos da própria conta do usuário. (Streaming no lado do LocalStack/S3).
 - **Exclusão de Arquivos**: Exclusão **Física** no storage (S3) e no banco de dados para evitar lixo residual, restrita exclusivamente aos próprios arquivos.
 - **Backend / API & Metadata**: APIs REST completas (`GET`, `POST`, `DELETE`). O banco de dados salva a metadata rigorosamente: id, user_id, filename (nome original), file_key (chave no s3), mime_type, tamanho e data de criação.
