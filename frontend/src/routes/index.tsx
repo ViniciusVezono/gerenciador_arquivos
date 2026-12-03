@@ -1,6 +1,7 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useImagesQuery, useUploadMutation, useDeleteMutation } from '../services/image.queries'
+import { FileThumbnail } from '../components/FileThumbnail'
 
 export const Route = createFileRoute('/')({
   beforeLoad: ({ context }) => {
@@ -38,6 +39,7 @@ function Dashboard() {
   const handleDownload = async (url: string, filename: string) => {
     try {
       const response = await fetch(url)
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
       const blob = await response.blob()
       const blobUrl = window.URL.createObjectURL(blob)
       const link = document.createElement('a')
@@ -96,7 +98,7 @@ function Dashboard() {
               <div key={img.id} className="group relative flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md">
 
                 <div className="aspect-video w-full overflow-hidden bg-slate-100">
-                  <img src={img.url} alt={img.filename} className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
+                  <FileThumbnail key={img.url} url={img.url} filename={img.filename} mimeType={img.mime_type} />
                 </div>
 
                 <div className="flex flex-1 flex-col p-4">
