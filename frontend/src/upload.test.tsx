@@ -54,6 +54,9 @@ describe('área de upload', () => {
     select(new File(['a'], 'foto.png', { type: 'image/png' }))
     expect(submitButton().disabled).toBe(false)
 
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Remover foto.png' }),
+    )
     select(new File(['a'], 'notas.txt', { type: 'text/plain' }))
     expect(screen.getByRole('alert').textContent).toBe(
       'Formato não aceito. Use PNG, JPG, JPEG, GIF ou WEBP.',

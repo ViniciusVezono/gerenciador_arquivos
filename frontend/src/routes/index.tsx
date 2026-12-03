@@ -1,6 +1,8 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useImagesQuery, useUploadMutation, useDeleteMutation } from '../services/image.queries'
+import { SelectedFile } from '../components/SelectedFile'
+import { formatSize } from '../utils/formatSize'
 import { FileThumbnail } from '../components/FileThumbnail'
 import {
   ACCEPT_ATTRIBUTE,
@@ -28,6 +30,16 @@ function Dashboard() {
   const deleteMutation = useDeleteMutation()
 
   const [validationError, setValidationError] = useState<string | null>(null)
+  const [showSuccess, setShowSuccess] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const focusInput = useRef(false)
+
+  // Depois de "Remover", o foco volta para o seletor de arquivo
+  useEffect(() => {
+    if (file || !focusInput.current) return
+    focusInput.current = false
+    inputRef.current?.focus()
+  }, [file])
   const errorMessage =
     validationError ??
     (uploadMutation.isError
@@ -39,6 +51,13 @@ function Dashboard() {
       files.length > 1 ? MULTIPLE_FILES_MESSAGE : validateImageFile(files[0])
     setValidationError(error)
     setFile(error ? null : files[0])
+    setShowSuccess(false)
+    uploadMutation.reset()
+  }
+
+  const handleRemove = () => {
+    focusInput.current = true
+    setFile(null)
     uploadMutation.reset()
   }
 
@@ -64,21 +83,22 @@ function Dashboard() {
       ? 'border-dashed border-red-700 bg-red-50 text-slate-600'
       : 'border-dashed border-slate-500 bg-slate-50 text-slate-600 hover:bg-slate-100'
 
+  const submitLabel = uploadMutation.isPending
+    ? 'Enviando…'
+    : file && uploadMutation.isError
+      ? 'Tentar novamente'
+      : 'Fazer Upload'
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     console.log(file)
     if (!file) return
     uploadMutation.mutate(file, {
-      onSuccess: () => setFile(null),
+      onSuccess: () => {
+        setFile(null)
+        setShowSuccess(true)
+      },
     })
-  }
-
-  const formatSize = (bytes: number) => {
-    if (bytes === 0) return '0 Bytes'
-    const k = 1024
-    const sizes = ['Bytes', 'KB', 'MB']
-    const i = Math.floor(Math.log(bytes) / Math.log(k))
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
   }
 
   const handleDownload = async (url: string, filename: string) => {
@@ -110,26 +130,30 @@ function Dashboard() {
 
       <div {...dropHandlers} className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <div className="flex w-full items-center justify-center">
-            <label htmlFor="dropzone-file" className={`flex min-h-44 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 p-4 text-center transition focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-sky-700 ${areaStyle}`}>
-              <Upload aria-hidden="true" className="h-8 w-8" />
-              <p className="text-sm">
-                {isDragging ? (
-                  <span className="font-semibold">Solte a imagem aqui</span>
-                ) : (
-                  <><span className="font-semibold">Clique para selecionar imagem</span> ou arraste e solte</>
-                )}
-              </p>
-              <p id="formatos" className="text-xs">PNG, JPG, JPEG, GIF, WEBP — até 10 MB</p>
-              <input id="dropzone-file" type="file" className="sr-only" aria-describedby="formatos" accept={ACCEPT_ATTRIBUTE} disabled={uploadMutation.isPending} onChange={handleFileChange} />
-            </label>
-          </div>
+          {file && !isDragging ? (
+            <SelectedFile file={file} disabled={uploadMutation.isPending} onRemove={handleRemove} />
+          ) : (
+            <div className="flex w-full items-center justify-center">
+              <label htmlFor="dropzone-file" className={`flex min-h-44 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 p-4 text-center transition focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-sky-700 ${areaStyle}`}>
+                <Upload aria-hidden="true" className="h-8 w-8" />
+                <p className="text-sm">
+                  {isDragging ? (
+                    <span className="font-semibold">Solte a imagem aqui</span>
+                  ) : (
+                    <><span className="font-semibold">Clique para selecionar imagem</span> ou arraste e solte</>
+                  )}
+                </p>
+                <p id="formatos" className="text-xs">PNG, JPG, JPEG, GIF, WEBP — até 10 MB</p>
+                <input ref={inputRef} id="dropzone-file" type="file" className="sr-only" aria-describedby="formatos" accept={ACCEPT_ATTRIBUTE} disabled={uploadMutation.isPending} onChange={handleFileChange} />
+              </label>
+            </div>
+          )}
 
-          {file && !isDragging && <div className="text-sm font-semibold text-sky-600">Selecionado: {file.name}</div>}
           {errorMessage && <div role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{errorMessage}</div>}
+          {showSuccess && <div role="status" className="rounded-xl bg-green-50 p-3 text-sm text-green-700">Imagem enviada com sucesso.</div>}
 
-          <button type="submit" disabled={!file || isDragging || uploadMutation.isPending} className="inline-flex justify-center rounded-xl bg-slate-950 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 disabled:opacity-50 transition">
-            {uploadMutation.isPending ? 'Enviando para o S3...' : 'Fazer Upload'}
+          <button type="submit" disabled={!file || isDragging || uploadMutation.isPending} className="inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-950 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 disabled:opacity-50 transition">
+            {submitLabel}
           </button>
         </form>
       </div>
