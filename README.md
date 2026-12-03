@@ -138,6 +138,7 @@ cp frontend/.env.example frontend/.env.local
 2. Configure as variáveis de ambiente:
    - No `backend/.env`, preencha a `CLERK_JWKS_URL` com a URL do seu JWKS do Clerk.
    - No `frontend/.env.local`, preencha a chave pública do Clerk (`VITE_CLERK_PUBLISHABLE_KEY`).
+   - No `backend/.env`, `AWS_PUBLIC_ENDPOINT_URL` é o endereço do S3 acessível pelo navegador (no Docker local, `http://localhost:4566`). Quem já tem um `.env` precisa acrescentar essa linha, senão as imagens não carregam.
 
 3. Suba todos os containers:
 ```bash

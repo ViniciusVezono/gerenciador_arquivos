@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     AWS_SECRET_ACCESS_KEY: str
     AWS_REGION: str 
     AWS_ENDPOINT_URL: str
+    # Endereço do S3 visto pelo navegador, usado nas presigned URLs.
+    # Sem valor, usa AWS_ENDPOINT_URL.
+    AWS_PUBLIC_ENDPOINT_URL: str | None = None
     S3_BUCKET_NAME: str
     
     CORS_ORIGINS: List[str] = [
