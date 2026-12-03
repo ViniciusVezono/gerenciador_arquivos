@@ -32,6 +32,8 @@ const transfer = (files: File[], types = ['Files']) => ({
   dataTransfer: { files, types, dropEffect: 'copy' },
 })
 const area = () => document.querySelector('label')!
+const form = () => document.querySelector('form')!
+const removeButton = () => screen.queryByRole('button', { name: /^Remover/ })
 const button = () =>
   document.querySelector<HTMLButtonElement>('button[type="submit"]')!
 
@@ -73,7 +75,7 @@ describe('arrastar e soltar', () => {
     const notCancelled = fireEvent.drop(area(), transfer([png()]))
 
     expect(notCancelled).toBe(false)
-    expect(screen.getByText('Selecionado: foto.png')).toBeTruthy()
+    expect(screen.getByTitle('foto.png')).toBeTruthy()
     expect(button().disabled).toBe(false)
   })
 
@@ -87,10 +89,10 @@ describe('arrastar e soltar', () => {
     await setup()
     fireEvent.drop(area(), transfer([png()]))
 
-    fireEvent.drop(area(), transfer(files))
+    fireEvent.drop(form(), transfer(files))
 
     expect(screen.getByRole('alert').textContent).toBe(message)
-    expect(screen.queryByText(/Selecionado:/)).toBeNull()
+    expect(removeButton()).toBeNull()
     expect(button().disabled).toBe(true)
 
     fireEvent.dragEnter(area(), transfer([]))
@@ -106,7 +108,7 @@ describe('arrastar e soltar', () => {
 
     expect(notCancelled).toBe(false)
     expect(screen.queryByText('Solte a imagem aqui')).toBeNull()
-    expect(screen.queryByText(/Selecionado:/)).toBeNull()
+    expect(removeButton()).toBeNull()
   })
 
   it('impede o navegador de abrir arquivo solto fora da área', async () => {

@@ -85,7 +85,7 @@ describe('envio na área de upload', () => {
     ).toBe(true)
     expect(
       screen.getByRole<HTMLButtonElement>('button', {
-        name: 'Enviando para o S3...',
+        name: 'Enviando…',
       }).disabled,
     ).toBe(true)
   })

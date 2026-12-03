@@ -32,8 +32,8 @@ describe('soltar no card', () => {
     drop(button, new File(['a'], 'um.png', { type: 'image/png' }))
     drop(button, new File(['a'], 'dois.png', { type: 'image/png' }))
 
-    expect(screen.getByText('Selecionado: dois.png')).toBeTruthy()
-    expect(screen.queryByText('Selecionado: um.png')).toBeNull()
+    expect(screen.getByTitle('dois.png')).toBeTruthy()
+    expect(screen.queryByTitle('um.png')).toBeNull()
   })
 
   it('rejeita imagem solta acima de 10 MB', async () => {
