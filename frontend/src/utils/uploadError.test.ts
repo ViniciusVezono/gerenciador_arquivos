@@ -17,7 +17,7 @@ describe('getUploadErrorMessage', () => {
   })
 
   it('usa mensagem genérica em erro do servidor ou de rede', () => {
-    const generic = 'Não foi possível enviar o arquivo. Tente novamente.'
+    const generic = 'Não foi possível enviar a imagem. Tente novamente.'
     expect(getUploadErrorMessage(apiError(500, 'Internal server error'))).toBe(
       generic,
     )

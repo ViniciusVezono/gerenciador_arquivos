@@ -17,11 +17,11 @@ export const FILE_TOO_LARGE_MESSAGE = 'Arquivo muito grande. O limite é 10 MB.'
 
 /** Retorna a mensagem de erro, ou null quando o arquivo é válido. */
 export function validateImageFile(file: File): string | null {
-  const extension = file.name.split('.').pop()?.toLowerCase() ?? ''
+  const name = file.name.toLowerCase()
 
   if (
     !ACCEPTED_MIME_TYPES.includes(file.type) ||
-    !ACCEPTED_EXTENSIONS.includes(extension)
+    !ACCEPTED_EXTENSIONS.some((extension) => name.endsWith(`.${extension}`))
   ) {
     return INVALID_FORMAT_MESSAGE
   }

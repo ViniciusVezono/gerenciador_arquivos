@@ -5,19 +5,21 @@ import type { AxiosResponse } from 'axios'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Route } from './routes/index'
 
-const upload = vi.hoisted((): {
-  isPending: boolean
-  isError: boolean
-  error: unknown
-  mutate: ReturnType<typeof vi.fn>
-  reset: ReturnType<typeof vi.fn>
-} => ({
-  isPending: false,
-  isError: false,
-  error: null,
-  mutate: vi.fn(),
-  reset: vi.fn(),
-}))
+const upload = vi.hoisted(
+  (): {
+    isPending: boolean
+    isError: boolean
+    error: unknown
+    mutate: ReturnType<typeof vi.fn>
+    reset: ReturnType<typeof vi.fn>
+  } => ({
+    isPending: false,
+    isError: false,
+    error: null,
+    mutate: vi.fn(),
+    reset: vi.fn(),
+  }),
+)
 
 vi.mock('./services/image.queries', () => ({
   useImagesQuery: () => ({ data: [], isLoading: false }),
@@ -40,6 +42,7 @@ describe('envio na área de upload', () => {
   })
   afterEach(() => {
     cleanup()
+    upload.isPending = false
     upload.isError = false
     upload.error = null
     upload.mutate.mockClear()
@@ -69,6 +72,22 @@ describe('envio na área de upload', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Fazer Upload' }))
 
     expect(upload.mutate.mock.calls[0][0]).toBe(file)
+  })
+
+  it('bloqueia a troca de arquivo durante o envio', async () => {
+    upload.isPending = true
+
+    render(<Dashboard />)
+    await screen.findByText('Clique para selecionar imagem')
+
+    expect(
+      document.querySelector<HTMLInputElement>('#dropzone-file')!.disabled,
+    ).toBe(true)
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', {
+        name: 'Enviando para o S3...',
+      }).disabled,
+    ).toBe(true)
   })
 
   it('mostra a mensagem de validação devolvida pela API', async () => {

@@ -1,6 +1,6 @@
 import { isAxiosError } from 'axios'
 
-const DEFAULT_MESSAGE = 'Não foi possível enviar o arquivo. Tente novamente.'
+const DEFAULT_MESSAGE = 'Não foi possível enviar a imagem. Tente novamente.'
 
 /** Usa a mensagem da API quando houver; senão, uma mensagem genérica. */
 export function getUploadErrorMessage(error: unknown): string {

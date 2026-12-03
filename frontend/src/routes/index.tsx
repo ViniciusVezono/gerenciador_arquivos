@@ -93,7 +93,7 @@ function Dashboard() {
                 <p className="mb-2 text-sm text-slate-500"><span className="font-semibold">Clique para selecionar imagem</span> ou arraste e solte</p>
                 <p className="text-xs text-slate-400">PNG, JPG, JPEG, GIF, WEBP — até 10 MB</p>
               </div>
-              <input id="dropzone-file" type="file" className="hidden" accept={ACCEPT_ATTRIBUTE} onChange={handleFileChange} />
+              <input id="dropzone-file" type="file" className="hidden" accept={ACCEPT_ATTRIBUTE} disabled={uploadMutation.isPending} onChange={handleFileChange} />
             </label>
           </div>
 

@@ -30,6 +30,7 @@ describe('validateImageFile', () => {
     ['notas.txt', 'image/png'],
     ['foto.png', 'text/plain'],
     ['sem-extensao', 'image/png'],
+    ['png', 'image/png'],
   ])('rejeita %s (%s)', (name, type) => {
     expect(validateImageFile(makeFile(name, type))).toBe(INVALID_FORMAT_MESSAGE)
   })
