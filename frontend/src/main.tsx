@@ -5,6 +5,7 @@ import { routeTree } from './routeTree.gen'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { ClerkProvider, useAuth } from '@clerk/react'
+import { ptBR } from '@clerk/localizations'
 
 const queryClient = new QueryClient()
 
@@ -53,7 +54,7 @@ if (!rootElement.innerHTML) {
   const root = ReactDOM.createRoot(rootElement)
   root.render(
     <StrictMode>
-      <ClerkProvider publishableKey={PUBLISHABLE_KEY}>
+      <ClerkProvider publishableKey={PUBLISHABLE_KEY} localization={ptBR}>
         <QueryClientProvider client={queryClient}>
           <InnerApp />
         </QueryClientProvider>
