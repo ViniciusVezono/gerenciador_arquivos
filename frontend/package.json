@@ -16,7 +16,7 @@
     "check": "prettier --check ."
   },
   "dependencies": {
-    "@clerk/clerk-react": "^5.61.8",
+    "@clerk/localizations": "^4.29.1",
     "@clerk/react": "^6.11.1",
     "@tanstack/react-devtools": "latest",
     "@tanstack/react-query": "^5.101.1",
