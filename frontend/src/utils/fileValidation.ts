@@ -15,6 +15,8 @@ export const INVALID_FORMAT_MESSAGE =
   'Formato não aceito. Use PNG, JPG, JPEG, GIF ou WEBP.'
 export const FILE_TOO_LARGE_MESSAGE = 'Arquivo muito grande. O limite é 10 MB.'
 
+export const MULTIPLE_FILES_MESSAGE = 'Envie uma imagem por vez.'
+
 /** Retorna a mensagem de erro, ou null quando o arquivo é válido. */
 export function validateImageFile(file: File): string | null {
   const name = file.name.toLowerCase()
