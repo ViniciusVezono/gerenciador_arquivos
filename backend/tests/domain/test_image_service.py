@@ -64,3 +64,55 @@ def test_upload_image_invalid_mime(mock_storage):
         )
         
     assert exc.value.code == "INVALID_MIME_TYPE"
+
+
+@pytest.mark.parametrize(
+    "filename,mime_type",
+    [
+        ("notas.txt", "text/plain"),
+        ("icone.svg", "image/svg+xml"),
+        ("foto.bmp", "image/bmp"),
+        ("notas.txt", "image/png"),
+    ],
+)
+def test_upload_image_rejects_unsupported_format(mock_storage, filename, mime_type):
+    mock_repo = Mock()
+    service = ImageService(repository=mock_repo, storage=mock_storage)
+
+    with pytest.raises(AppException) as exc:
+        service.upload_image(
+            user_id="user123",
+            filename=filename,
+            mime_type=mime_type,
+            size=1024,
+            file_obj=io.BytesIO(b"dummy content"),
+        )
+
+    assert exc.value.code == "INVALID_MIME_TYPE"
+    assert not mock_repo.create.called
+
+
+@pytest.mark.parametrize(
+    "filename,mime_type",
+    [
+        ("foto.png", "image/png"),
+        ("foto.jpg", "image/jpeg"),
+        ("foto.JPEG", "image/jpeg"),
+        ("foto.gif", "image/gif"),
+        ("foto.webp", "image/webp"),
+    ],
+)
+def test_upload_image_accepts_supported_format(mock_storage, filename, mime_type):
+    mock_repo = Mock()
+    mock_repo.create.side_effect = lambda image: image
+    service = ImageService(repository=mock_repo, storage=mock_storage)
+
+    image = service.upload_image(
+        user_id="user123",
+        filename=filename,
+        mime_type=mime_type,
+        size=1024,
+        file_obj=io.BytesIO(b"dummy content"),
+    )
+
+    assert image.mime_type == mime_type

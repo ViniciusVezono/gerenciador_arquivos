@@ -42,3 +42,22 @@ def test_upload_and_get_images(client):
     data = response.json()
     assert len(data) == 1
     assert data[0]["filename"] == "test2.png"
+
+@pytest.mark.parametrize(
+    "filename,mime_type",
+    [
+        ("notas.txt", "text/plain"),
+        ("icone.svg", "image/svg+xml"),
+        ("foto.bmp", "image/bmp"),
+    ],
+)
+def test_upload_rejects_unsupported_format(client, filename, mime_type):
+    files = {"file": (filename, io.BytesIO(b"conteudo"), mime_type)}
+
+    response = client.post("/images/", files=files)
+
+    assert response.status_code == 400
+    assert response.json() == {
+        "detail": "Formato não aceito. Use PNG, JPG, JPEG, GIF ou WEBP.",
+        "code": "INVALID_MIME_TYPE",
+    }

@@ -1,6 +1,11 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useImagesQuery, useUploadMutation, useDeleteMutation } from '../services/image.queries'
+import {
+  ACCEPT_ATTRIBUTE,
+  validateImageFile,
+} from '../utils/fileValidation'
+import { getUploadErrorMessage } from '../utils/uploadError'
 
 export const Route = createFileRoute('/')({
   beforeLoad: ({ context }) => {
@@ -17,6 +22,25 @@ function Dashboard() {
   const { data: images = [], isLoading: isLoadingImages } = useImagesQuery()
   const uploadMutation = useUploadMutation()
   const deleteMutation = useDeleteMutation()
+
+  const [validationError, setValidationError] = useState<string | null>(null)
+  const errorMessage =
+    validationError ??
+    (uploadMutation.isError
+      ? getUploadErrorMessage(uploadMutation.error)
+      : null)
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selected = e.target.files?.[0] ?? null
+    // Permite selecionar o mesmo arquivo de novo
+    e.target.value = ''
+    if (!selected) return
+
+    const error = validateImageFile(selected)
+    setValidationError(error)
+    setFile(error ? null : selected)
+    uploadMutation.reset()
+  }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -67,13 +91,14 @@ function Dashboard() {
             <label htmlFor="dropzone-file" className="flex h-44 w-full cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 transition">
               <div className="flex flex-col items-center justify-center pb-6 pt-5">
                 <p className="mb-2 text-sm text-slate-500"><span className="font-semibold">Clique para selecionar imagem</span> ou arraste e solte</p>
-                <p className="text-xs text-slate-400">Formatos aceitos: PNG, JPG, JPEG, GIF, TXT</p>
+                <p className="text-xs text-slate-400">PNG, JPG, JPEG, GIF, WEBP — até 10 MB</p>
               </div>
-              <input id="dropzone-file" type="file" className="hidden" accept="image/*" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+              <input id="dropzone-file" type="file" className="hidden" accept={ACCEPT_ATTRIBUTE} onChange={handleFileChange} />
             </label>
           </div>
 
           {file && <div className="text-sm font-semibold text-sky-600">Selecionado: {file.name}</div>}
+          {errorMessage && <div role="alert" className="text-sm font-semibold text-red-600">{errorMessage}</div>}
 
           <button type="submit" disabled={!file || uploadMutation.isPending} className="inline-flex justify-center rounded-xl bg-slate-950 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 disabled:opacity-50 transition">
             {uploadMutation.isPending ? 'Enviando para o S3...' : 'Fazer Upload'}

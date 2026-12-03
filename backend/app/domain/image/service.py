@@ -25,8 +25,11 @@ class ImageService:
         if not image.is_valid_size:
             raise AppException(message="Tamanho de arquivo excede o limite de 10MB.", code="FILE_TOO_LARGE")
         
-        if not image.is_valid_mime_type:
-            raise AppException(message="Tipo de arquivo não permitido.", code="INVALID_MIME_TYPE")
+        if not image.is_valid_mime_type or not image.is_valid_extension:
+            raise AppException(
+                message="Formato não aceito. Use PNG, JPG, JPEG, GIF ou WEBP.",
+                code="INVALID_MIME_TYPE",
+            )
 
         file_extension = filename.split(".")[-1]
         file_key = f"usuarios/{user_id}/{uuid.uuid4()}.{file_extension}"
