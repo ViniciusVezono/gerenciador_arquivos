@@ -19,5 +19,10 @@ class Image:
 
     @property
     def is_valid_mime_type(self) -> bool:
-        allowed = ["image/jpeg", "image/png", "image/gif", "image/webp", "text/plain"]
+        allowed = ["image/jpeg", "image/png", "image/gif", "image/webp"]
         return self.mime_type in allowed
+
+    @property
+    def is_valid_extension(self) -> bool:
+        allowed = (".png", ".jpg", ".jpeg", ".gif", ".webp")
+        return self.filename.lower().endswith(allowed)
