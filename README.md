@@ -23,6 +23,7 @@ O backend fornece uma API REST robusta, rápida e altamente escalável:
 - **SQLAlchemy 2.0** - ORM moderno para comunicação com o banco de dados
 - **PostgreSQL (`psycopg2-binary`)** - Banco de dados relacional
 - **Boto3** - SDK da AWS para integração com o S3
+- **redis-py** - Cliente do Redis
 - **PyJWT & Clerk** - Validação de tokens de autenticação via JWKS
 - **Loguru** - Logging estruturado
 - **Pytest** - Framework para testes unitários e de integração
@@ -145,16 +146,22 @@ cp frontend/.env.example frontend/.env.local
 docker compose up -d --build
 ```
 
-Isso irá inicializar **4 serviços** automaticamente:
+Isso irá inicializar **6 serviços** automaticamente:
 
 | Serviço | Container | Porta | Descrição |
 |---|---|---|---|
 | `db` | `postgres_db` | `5432` | Banco de dados PostgreSQL |
 | `ministack` | `ministack_aws` | `4566` | Simulador local do AWS S3 |
+| `redis` | `gerenciador_redis` | `6379` | Redis (armazenamento de sessões) |
+| `mailpit` | `gerenciador_mailpit` | `8025` (web), `1025` (SMTP) | Captura os e-mails enviados em desenvolvimento |
 | `api` | `fastapi_backend` | `8000` | Backend FastAPI (roda migrations automaticamente ao iniciar) |
 | `frontend` | `frontend_app` | `3000` | Frontend React (Vite) |
 
 4. Acesse `http://localhost:3000` no seu navegador!
+
+Os e-mails de teste aparecem no Mailpit, em `http://localhost:8025` (nada é enviado de verdade). `http://localhost:8000/health/` mostra se a API alcança o banco, o Redis e o SMTP.
+
+A API usa `REDIS_URL`, `SMTP_HOST` e `SMTP_PORT` do `backend/.env` (os padrões já servem para o Docker). Se as portas `6379`, `1025` ou `8025` estiverem ocupadas na sua máquina, mude a porta publicada com `REDIS_PORT`, `MAILPIT_SMTP_PORT` ou `MAILPIT_UI_PORT`, por exemplo: `REDIS_PORT=6380 docker compose up -d`.
 
 ---
 
