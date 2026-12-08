@@ -41,7 +41,8 @@ def _count(engine: Engine, table: str) -> int:
         return connection.execute(text(f"SELECT count(*) FROM {table}")).scalar()
 
 
-def _list_keys(s3, bucket: str) -> list[str]:
+def _list_keys(s3, bucket: str) -> list[str] | None:
+    """Arquivos do app no bucket, ou None se o bucket não existir."""
     keys: list[str] = []
     try:
         for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=PREFIX):
@@ -49,10 +50,13 @@ def _list_keys(s3, bucket: str) -> list[str]:
     except ClientError as e:
         if e.response["Error"]["Code"] != "NoSuchBucket":
             raise
+        return None
     return keys
 
 
-def cleanup(engine: Engine, s3, bucket: str, confirm: bool) -> tuple[int, int]:
+def cleanup(
+    engine: Engine, s3, bucket: str, confirm: bool, allow_missing_bucket: bool = False
+) -> tuple[int, int]:
     """Devolve (linhas de images, objetos do bucket) encontrados ou apagados."""
     if _count(engine, "users"):
         raise CleanupRefused(
@@ -61,6 +65,16 @@ def cleanup(engine: Engine, s3, bucket: str, confirm: bool) -> tuple[int, int]:
 
     images = _count(engine, "images")
     keys = _list_keys(s3, bucket)
+    if keys is None:
+        warning = f"O bucket '{bucket}' não existe, mas há {images} imagem(ns) no banco."
+        if images and not allow_missing_bucket:
+            if confirm:
+                raise CleanupRefused(
+                    f"{warning} Confira S3_BUCKET_NAME. "
+                    "Se os arquivos já se perderam, use --sem-bucket."
+                )
+            print(f"Atenção: {warning}", file=sys.stderr)
+        keys = []
 
     if confirm:
         # Storage primeiro: se falhar, as linhas continuam e dá para repetir
@@ -74,14 +88,29 @@ def cleanup(engine: Engine, s3, bucket: str, confirm: bool) -> tuple[int, int]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Apaga os dados antigos (só local).")
+    # allow_abbrev=False: "--conf" não pode valer como "--confirmar"
+    parser = argparse.ArgumentParser(
+        description="Apaga os dados antigos (só local).", allow_abbrev=False
+    )
     parser.add_argument("--confirmar", action="store_true", help="apaga de verdade")
+    parser.add_argument(
+        "--sem-bucket",
+        action="store_true",
+        help="aceita que o bucket não exista (arquivos já perdidos)",
+    )
     args = parser.parse_args()
 
     try:
         ensure_local(settings.AWS_ENDPOINT_URL, settings.POSTGRES_SERVER)
 
         from app.infrastructure.persistence.database import engine
+
+        # Confere também o host da conexão de fato
+        ensure_local(settings.AWS_ENDPOINT_URL, engine.url.host)
+        print(
+            f"Alvo: banco {engine.url.host}/{engine.url.database}, "
+            f"storage {settings.AWS_ENDPOINT_URL}, bucket {settings.S3_BUCKET_NAME}"
+        )
 
         s3 = boto3.client(
             "s3",
@@ -90,7 +119,9 @@ def main() -> int:
             region_name=settings.AWS_REGION,
             endpoint_url=settings.AWS_ENDPOINT_URL,
         )
-        images, objects = cleanup(engine, s3, settings.S3_BUCKET_NAME, args.confirmar)
+        images, objects = cleanup(
+            engine, s3, settings.S3_BUCKET_NAME, args.confirmar, args.sem_bucket
+        )
     except CleanupRefused as e:
         print(f"Limpeza recusada: {e}", file=sys.stderr)
         return 1
