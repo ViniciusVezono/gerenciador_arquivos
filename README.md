@@ -182,7 +182,7 @@ O que é apagado, e somente com `--confirmar`:
 - todas as linhas da tabela `images`;
 - todos os arquivos do bucket `S3_BUCKET_NAME` dentro de `usuarios/`.
 
-O script se recusa a rodar se `AWS_ENDPOINT_URL` ou `POSTGRES_SERVER` não forem locais, ou se já existir algum usuário na tabela `users`.
+O script se recusa a rodar se `AWS_ENDPOINT_URL` ou `POSTGRES_SERVER` não forem locais, ou se já existir algum usuário na tabela `users`. Ele mostra o alvo (banco, endpoint e bucket) antes de agir; as opções precisam ser escritas por inteiro. Com `--confirmar`, também se recusa se o bucket não existir e houver imagens; se os arquivos já se perderam, acrescente `--sem-bucket`.
 
 ---
 
