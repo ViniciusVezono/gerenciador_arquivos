@@ -20,6 +20,11 @@ class Settings(BaseSettings):
     AWS_PUBLIC_ENDPOINT_URL: str | None = None
     S3_BUCKET_NAME: str
     
+    # Redis (sessões) e servidor SMTP (Mailpit no ambiente local)
+    REDIS_URL: str = "redis://redis:6379/0"
+    SMTP_HOST: str = "mailpit"
+    SMTP_PORT: int = 1025
+
     CORS_ORIGINS: List[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",
