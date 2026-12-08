@@ -1,34 +1,51 @@
-import jwt
-from fastapi import Depends
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from loguru import logger
+from fastapi import Depends, Request, Response
 
 from app.core.config import settings
 from app.core.exceptions import UnauthorizedException
+from app.infrastructure.cache.redis import create_redis_client
+from app.infrastructure.cache.session_store import SessionStore
 
-security = HTTPBearer()
+SESSION_COOKIE = "session_id"
 
-# Inicializa o JWKS client
-jwks_client = jwt.PyJWKClient(settings.CLERK_JWKS_URL)
 
-def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)) -> str:
-    token = credentials.credentials
-    
-    try:
-        signing_key = jwks_client.get_signing_key_from_jwt(token)
-        payload = jwt.decode(
-            token,
-            signing_key.key,
-            algorithms=["RS256"],
-            leeway=60,
-        )
-        return payload["sub"]
-    except jwt.ExpiredSignatureError as e:
-        logger.warning(f"Token expirado: {e}")
-        raise UnauthorizedException(message="O token de autenticação expirou.", code="TOKEN_EXPIRED")
-    except jwt.InvalidTokenError as e:
-        logger.warning(f"Token inválido: {type(e).__name__}: {e}")
-        raise UnauthorizedException(message="Token de autenticação inválido.", code="INVALID_TOKEN")
-    except Exception as e:
-        logger.error(f"Erro de autenticação genérico: {type(e).__name__}: {e}")
-        raise UnauthorizedException(message=f"Erro de autenticação: {str(e)}", code="AUTH_ERROR")
+def _cookie_options() -> dict:
+    return {
+        "path": "/",
+        "httponly": True,
+        "samesite": "lax",
+        "secure": settings.SESSION_COOKIE_SECURE,
+    }
+
+
+def set_session_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        SESSION_COOKIE, token, max_age=settings.SESSION_TTL_SECONDS, **_cookie_options()
+    )
+
+
+def clear_session_cookie(response: Response) -> None:
+    response.delete_cookie(SESSION_COOKIE, **_cookie_options())
+
+
+def get_session_store() -> SessionStore:
+    return SessionStore(create_redis_client(), settings.SESSION_TTL_SECONDS)
+
+
+def session_expired() -> UnauthorizedException:
+    return UnauthorizedException(
+        message="Sua sessão expirou. Entre novamente.", code="SESSION_INVALID"
+    )
+
+
+def get_current_user(
+    request: Request,
+    response: Response,
+    sessions: SessionStore = Depends(get_session_store),
+) -> str:
+    """Id do usuário da sessão. Renova a validade no Redis e no cookie."""
+    token = request.cookies.get(SESSION_COOKIE)
+    user_id = sessions.get_user_id(token) if token else None
+    if not user_id:
+        raise session_expired()
+    set_session_cookie(response, token)
+    return user_id

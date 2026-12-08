@@ -1,3 +1,5 @@
+import sys
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from loguru import logger
@@ -6,7 +8,10 @@ from app.core.config import settings
 from app.core.exceptions import AppException, app_exception_handler, general_exception_handler
 from app.api.v1.router import api_router
 
-logger.add("app.log", rotation="10 MB", retention="10 days", level="INFO")
+# diagnose=False: o loguru não pode escrever valores de variáveis (ex.: senha) nos tracebacks
+logger.remove()
+logger.add(sys.stderr, diagnose=False)
+logger.add("app.log", rotation="10 MB", retention="10 days", level="INFO", diagnose=False)
 
 app = FastAPI(
     title=settings.PROJECT_NAME,

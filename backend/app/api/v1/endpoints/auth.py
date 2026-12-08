@@ -1,0 +1,74 @@
+from fastapi import APIRouter, Depends, Request, Response, status
+
+from app.api.deps import get_auth_service, get_current_user
+from app.core.security import (
+    SESSION_COOKIE,
+    clear_session_cookie,
+    get_session_store,
+    session_expired,
+    set_session_cookie,
+)
+from app.domain.user.entities import User
+from app.domain.user.service import AuthService
+from app.infrastructure.cache.session_store import SessionStore
+from app.schemas.user import LoginRequest, RegisterRequest, UserResponse
+
+router = APIRouter()
+
+
+def _start_session(
+    request: Request, response: Response, sessions: SessionStore, user: User
+) -> User:
+    # Nunca reaproveita um token que o navegador já tinha
+    previous = request.cookies.get(SESSION_COOKIE)
+    if previous:
+        sessions.delete(previous)
+    set_session_cookie(response, sessions.create(user.id))
+    return user
+
+
+@router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+def register(
+    data: RegisterRequest,
+    request: Request,
+    response: Response,
+    service: AuthService = Depends(get_auth_service),
+    sessions: SessionStore = Depends(get_session_store),
+):
+    user = service.register(data.name, data.email, data.password)
+    return _start_session(request, response, sessions, user)
+
+
+@router.post("/login", response_model=UserResponse)
+def login(
+    data: LoginRequest,
+    request: Request,
+    response: Response,
+    service: AuthService = Depends(get_auth_service),
+    sessions: SessionStore = Depends(get_session_store),
+):
+    user = service.authenticate(data.email, data.password)
+    return _start_session(request, response, sessions, user)
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(
+    request: Request,
+    response: Response,
+    sessions: SessionStore = Depends(get_session_store),
+):
+    token = request.cookies.get(SESSION_COOKIE)
+    if token:
+        sessions.delete(token)
+    clear_session_cookie(response)
+
+
+@router.get("/me", response_model=UserResponse)
+def me(
+    user_id: str = Depends(get_current_user),
+    service: AuthService = Depends(get_auth_service),
+):
+    user = service.get_user(user_id)
+    if not user:
+        raise session_expired()
+    return user
