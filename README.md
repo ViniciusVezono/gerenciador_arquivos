@@ -158,6 +158,34 @@ Isso irá inicializar **4 serviços** automaticamente:
 
 ---
 
+##  Limpeza dos dados antigos (troca do Clerk)
+
+Imagens enviadas na época do Clerk não pertencem a nenhum usuário novo. Quem **já tem imagens no banco** vai ver o container da API parar na migration `c3a1f9d27b10`, sem alterar nada, até fazer a limpeza. Instalações novas não precisam fazer nada.
+
+> A limpeza é **irreversível** e só roda em ambiente local.
+
+```bash
+docker compose up -d db ministack
+docker compose build api
+
+# 1. Só conta o que seria apagado
+docker compose run --rm --entrypoint python api -m app.scripts.limpar_dados_antigos
+
+# 2. Apaga de verdade
+docker compose run --rm --entrypoint python api -m app.scripts.limpar_dados_antigos --confirmar
+
+# 3. Sobe a aplicação, que aplica a migration
+docker compose up -d
+```
+
+O que é apagado, e somente com `--confirmar`:
+- todas as linhas da tabela `images`;
+- todos os arquivos do bucket `S3_BUCKET_NAME` dentro de `usuarios/`.
+
+O script se recusa a rodar se `AWS_ENDPOINT_URL` ou `POSTGRES_SERVER` não forem locais, ou se já existir algum usuário na tabela `users`.
+
+---
+
 ##  Funcionalidades Implementadas / Não Implementadas
 
 ### Funcionalidades Implementadas (Obrigatórias e Bônus)

@@ -9,7 +9,7 @@ import os
 import sys
 from app.core.config import settings
 from app.infrastructure.persistence.database import Base
-from app.models.image import Image 
+from app.models import Image, User
 
 sys.path.append(os.path.dirname(os.path.dirname(__file__)))
 
