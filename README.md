@@ -1,7 +1,7 @@
 # Gerenciador de Arquivos
 
 ##  About
-O **Gerenciador de Arquivos** é uma aplicação Full Stack moderna que permite o armazenamento, visualização, download e gerenciamento de imagens na nuvem (AWS S3) de forma isolada e segura. A autenticação e proteção de rotas são gerenciadas através do Clerk. O backend foi projetado utilizando os princípios da **Clean Architecture**, com separação clara de responsabilidades, injeção de dependências e cobertura de testes.
+O **Gerenciador de Arquivos** é uma aplicação Full Stack moderna que permite o armazenamento, visualização, download e gerenciamento de imagens na nuvem (AWS S3) de forma isolada e segura. A API tem autenticação própria, com usuários no PostgreSQL e sessões no Redis (as telas do frontend ainda usam o Clerk até a próxima etapa). O backend foi projetado utilizando os princípios da **Clean Architecture**, com separação clara de responsabilidades, injeção de dependências e cobertura de testes.
 
 ---
 
@@ -24,7 +24,7 @@ O backend fornece uma API REST robusta, rápida e altamente escalável:
 - **PostgreSQL (`psycopg2-binary`)** - Banco de dados relacional
 - **Boto3** - SDK da AWS para integração com o S3
 - **redis-py** - Cliente do Redis
-- **PyJWT & Clerk** - Validação de tokens de autenticação via JWKS
+- **argon2-cffi** - Hash das senhas
 - **Loguru** - Logging estruturado
 - **Pytest** - Framework para testes unitários e de integração
 
@@ -50,7 +50,7 @@ backend/
 │   ├── core/
 │   │   ├── config.py                # Configurações usando Pydantic BaseSettings (.env)
 │   │   ├── exceptions.py            # Handlers globais e exceções customizadas
-│   │   └── security.py              # Autenticação e validação de tokens JWT (Clerk JWKS)
+│   │   └── security.py              # Cookie de sessão e usuário atual
 │   ├── domain/
 │   │   └── image/
 │   │       ├── entities.py          # Entidade pura de Imagem com regras de negócio
@@ -137,7 +137,7 @@ cp frontend/.env.example frontend/.env.local
 ```
 
 2. Configure as variáveis de ambiente:
-   - No `backend/.env`, preencha a `CLERK_JWKS_URL` com a URL do seu JWKS do Clerk.
+   - O backend não usa mais o Clerk; `SESSION_TTL_SECONDS` e `SESSION_COOKIE_SECURE` têm padrões que servem para o ambiente local.
    - No `frontend/.env.local`, preencha a chave pública do Clerk (`VITE_CLERK_PUBLISHABLE_KEY`).
    - No `backend/.env`, `AWS_PUBLIC_ENDPOINT_URL` é o endereço do S3 acessível pelo navegador (no Docker local, `http://localhost:4566`). Quem já tem um `.env` precisa acrescentar essa linha, senão as imagens não carregam.
 
@@ -152,7 +152,7 @@ Isso irá inicializar **6 serviços** automaticamente:
 |---|---|---|---|
 | `db` | `postgres_db` | `5432` | Banco de dados PostgreSQL |
 | `ministack` | `ministack_aws` | `4566` | Simulador local do AWS S3 |
-| `redis` | `gerenciador_redis` | `6379` | Redis (armazenamento de sessões) |
+| `redis` | `gerenciador_redis` | `6379` | Redis (sessões, persistidas no volume `redis_data`) |
 | `mailpit` | `gerenciador_mailpit` | `8025` (web), `1025` (SMTP) | Captura os e-mails enviados em desenvolvimento |
 | `api` | `fastapi_backend` | `8000` | Backend FastAPI (roda migrations automaticamente ao iniciar) |
 | `frontend` | `frontend_app` | `3000` | Frontend React (Vite) |
@@ -165,10 +165,38 @@ A API usa `REDIS_URL`, `SMTP_HOST` e `SMTP_PORT` do `backend/.env` (os padrões 
 
 ---
 
+##  Limpeza dos dados antigos (troca do Clerk)
+
+Imagens enviadas na época do Clerk não pertencem a nenhum usuário novo. Quem **já tem imagens no banco** vai ver o container da API parar na migration `c3a1f9d27b10`, sem alterar nada, até fazer a limpeza. Instalações novas não precisam fazer nada.
+
+> A limpeza é **irreversível** e só roda em ambiente local.
+
+```bash
+docker compose up -d db ministack
+docker compose build api
+
+# 1. Só conta o que seria apagado
+docker compose run --rm --entrypoint python api -m app.scripts.limpar_dados_antigos
+
+# 2. Apaga de verdade
+docker compose run --rm --entrypoint python api -m app.scripts.limpar_dados_antigos --confirmar
+
+# 3. Sobe a aplicação, que aplica a migration
+docker compose up -d
+```
+
+O que é apagado, e somente com `--confirmar`:
+- todas as linhas da tabela `images`;
+- todos os arquivos do bucket `S3_BUCKET_NAME` dentro de `usuarios/`.
+
+O script se recusa a rodar se `AWS_ENDPOINT_URL` ou `POSTGRES_SERVER` não forem locais, ou se já existir algum usuário na tabela `users`. Ele mostra o alvo (banco, endpoint e bucket) antes de agir; as opções precisam ser escritas por inteiro. Com `--confirmar`, também se recusa se o bucket não existir e houver imagens; se os arquivos já se perderam, acrescente `--sem-bucket`.
+
+---
+
 ##  Funcionalidades Implementadas / Não Implementadas
 
 ### Funcionalidades Implementadas (Obrigatórias e Bônus)
-- **Autenticação**: Cadastro e login (email e senha) gerenciados pelo Clerk. Sessão é persistente durante o uso. Ações do backend (upload, listagem, deleção) são estritamente restritas ao usuário autenticado validando o JWT (JWKS).
+- **Autenticação (API)**: `POST /auth/register`, `POST /auth/login`, `POST /auth/logout` e `GET /auth/me`. Senhas guardadas com argon2; sessão em cookie `HttpOnly`/`SameSite=Lax` com dados no Redis, válida por 7 dias e renovada com o uso. As rotas de imagens exigem sessão. Use o mesmo host no frontend e na API (`localhost` com `localhost`), senão o navegador não envia o cookie.
 - **Página Principal (Meus Arquivos)**: Lista arquivos em cards com nome original, tamanho formatado e data de upload. Oferece botões dedicados de ação: Visualizar, Download e Deletar.
 - **Upload de Arquivos**: Interface via formulário (Drag & Drop ou clique). Validação rigorosa de segurança limitando a 10MB e restringindo aos tipos aceitos (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`). Feedback visual de loading, sucesso e tratamento de erros.
 - **Download / Visualização de Arquivos**: Geração de **Links com Expiração** (Presigned URLs via S3/LocalStack). O download é restrito apenas aos arquivos da própria conta do usuário. (Streaming no lado do LocalStack/S3).
@@ -184,7 +212,7 @@ A API usa `REDIS_URL`, `SMTP_HOST` e `SMTP_PORT` do `backend/.env` (os padrões 
 
 1. **Clean Architecture no Backend**: Optei por não manter um monolito. A separação do FastAPI em `domain` (regras puras), `infrastructure` (AWS S3, banco de dados) e `api` (rotas) permitiu cobrir a lógica de negócios com testes unitários executados em milissegundos, utilizando Mocks nativos sem depender do banco ou S3.
 2. **LocalStack/Ministack para S3**: Em vez de salvar arquivos localmente no disco do servidor, utilizei o Ministack para simular a API do AWS S3 via Docker. Isso torna a arquitetura Cloud-Native desde o dia 1: para ir para produção, basta trocar as credenciais e endpoint no `.env` para apontar para a AWS real, sem alterar 1 linha de código da aplicação.
-3. **Autenticação Desacoplada (Clerk)**: Delegar o gerenciamento de credenciais ao Clerk eliminou os riscos de vazamento de senhas. O backend foi configurado de forma inteligente para validar a assinatura dos JWTs (`RS256`) através das chaves públicas do Clerk (JWKS), garantindo que apenas usuários donos do token acessem as rotas sem onerar o banco de dados.
+3. **Sessão opaca no Redis**: o cookie leva só um token aleatório e o Redis guarda o dono (pela impressão digital SHA-256 do token). Assim o logout invalida a sessão na hora, o que um JWT sozinho não faz.
 4. **TanStack Ecosystem no React**: O uso conjunto de `TanStack Router` (roteamento type-safe impedindo erros de rota inexistente) e `TanStack Query` (gerenciamento de requisições, retries automáticos e loading states nativos) cortou a necessidade de bibliotecas de estado verbosas como Redux, mantendo o frontend extremamente focado em UI.
 
 ---
