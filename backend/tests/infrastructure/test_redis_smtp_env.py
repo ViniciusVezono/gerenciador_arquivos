@@ -30,7 +30,7 @@ def test_env_example_matches_code_defaults():
         assert example[name] == str(Settings.model_fields[name].default)
 
 
-def test_old_env_without_new_vars_uses_docker_defaults(monkeypatch):
+def test_old_env_without_new_vars_uses_docker_defaults(monkeypatch, required_env):
     for name in NEW_VARS:
         monkeypatch.delenv(name, raising=False)
 
@@ -39,7 +39,7 @@ def test_old_env_without_new_vars_uses_docker_defaults(monkeypatch):
     assert (loaded.REDIS_URL, loaded.SMTP_HOST, loaded.SMTP_PORT) == ("redis://redis:6379/0", "mailpit", 1025)
 
 
-def test_environment_overrides_defaults(monkeypatch):
+def test_environment_overrides_defaults(monkeypatch, required_env):
     monkeypatch.setenv("REDIS_URL", "redis://qa-redis:6390/3")
     monkeypatch.setenv("SMTP_HOST", "qa-smtp")
     monkeypatch.setenv("SMTP_PORT", "2525")

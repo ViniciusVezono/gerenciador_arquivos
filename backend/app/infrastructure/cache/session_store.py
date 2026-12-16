@@ -29,3 +29,7 @@ class SessionStore:
 
     def delete(self, token: str) -> None:
         self.redis.delete(self._key(token))
+
+    def check_writable(self) -> None:
+        """Levanta RedisError se o Redis não aceitar a gravação de uma sessão."""
+        self.redis.set("session:probe", "1", ex=1)

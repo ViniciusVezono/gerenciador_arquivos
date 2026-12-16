@@ -5,7 +5,9 @@ from fastapi.testclient import TestClient
 
 from app.api.deps import get_db, get_s3_storage
 from app.core.config import Settings, settings
-from app.core.security import SESSION_COOKIE, get_session_store
+from app.core.csrf import CSRF_HEADER, csrf_token_for
+from app.core.security import SESSION_COOKIE, get_login_limiter, get_session_store
+from app.infrastructure.cache.login_limiter import LoginLimiter
 from app.infrastructure.cache.session_store import SessionStore
 from app.main import app
 from app.models import User
@@ -21,8 +23,29 @@ class FakeRedis:
         self.now = 0
         self.data = {}
 
-    def set(self, key, value, ex):
+    def set(self, key, value, ex, nx=False):
+        if nx and self.ttl(key) > 0:
+            return None
         self.data[key] = (value, self.now + ex)
+        return True
+
+    def ttl(self, key):
+        _, expires_at = self.data.get(key, (None, 0))
+        if expires_at <= self.now:
+            self.data.pop(key, None)
+            return -2
+        return expires_at - self.now
+
+    def incr(self, key, amount=1):
+        value, expires_at = self.data.get(key, (0, float("inf")))
+        self.data[key] = (int(value) + amount, expires_at)
+        return int(value) + amount
+
+    def decr(self, key):
+        return self.incr(key, -1)
+
+    def pipeline(self, transaction=True):
+        return FakePipeline(self)
 
     def getex(self, key, ex):
         value, expires_at = self.data.get(key, (None, 0))
@@ -36,6 +59,29 @@ class FakeRedis:
         self.data.pop(key, None)
 
 
+class FakePipeline:
+    def __init__(self, redis):
+        self.redis = redis
+        self.commands = []
+
+    def __getattr__(self, name):
+        return lambda *args, **kwargs: self.commands.append((name, args, kwargs))
+
+    def execute(self):
+        return [getattr(self.redis, n)(*a, **k) for n, a, k in self.commands]
+
+
+def send_csrf_token(client):
+    """Faz o cliente de teste se comportar como o front: manda o token da sessão."""
+
+    def add_header(request):
+        token = client.cookies.get(SESSION_COOKIE)
+        if token:
+            request.headers[CSRF_HEADER] = csrf_token_for(token)
+
+    client.event_hooks["request"].append(add_header)
+
+
 @pytest.fixture
 def redis():
     return FakeRedis()
@@ -47,7 +93,9 @@ def api(db, mock_storage, redis):
     app.dependency_overrides[get_db] = lambda: db
     app.dependency_overrides[get_s3_storage] = lambda: mock_storage
     app.dependency_overrides[get_session_store] = lambda: SessionStore(redis, 100)
+    app.dependency_overrides[get_login_limiter] = lambda: LoginLimiter(redis)
     with TestClient(app) as client:
+        send_csrf_token(client)
         yield client
     app.dependency_overrides.clear()
 
@@ -214,7 +262,7 @@ def test_wildcard_origin_is_rejected():
         Settings(CORS_ORIGINS=["*"])
 
 
-def test_old_env_file_with_clerk_variables_still_loads(tmp_path):
+def test_old_env_file_with_clerk_variables_still_loads(tmp_path, required_env):
     env = tmp_path / ".env"
     env.write_text("CLERK_JWKS_URL=https://exemplo.invalid/jwks.json\n")
 

@@ -14,6 +14,17 @@ SQLALCHEMY_DATABASE_URL = "sqlite:///./test.db"
 engine = create_engine(SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False})
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
+@pytest.fixture
+def required_env(monkeypatch):
+    """Variáveis obrigatórias do Settings, para testes que o criam sem depender do container."""
+    for name in (
+        "POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB",
+        "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_REGION",
+        "AWS_ENDPOINT_URL", "S3_BUCKET_NAME",
+    ):
+        monkeypatch.setenv(name, "teste")
+
+
 @pytest.fixture(scope="session")
 def db_engine():
     Base.metadata.create_all(bind=engine)
