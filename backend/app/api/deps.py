@@ -1,4 +1,5 @@
-from typing import Generator
+from contextlib import AbstractContextManager, contextmanager
+from typing import Callable, Generator, Iterator
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
@@ -34,6 +35,15 @@ def get_image_service(
 
 def get_user_repository(db: Session = Depends(get_db)) -> UserRepository:
     return SQLAlchemyUserRepository(db)
+
+@contextmanager
+def _open_user_repository() -> Iterator[UserRepository]:
+    with SessionLocal() as db:
+        yield SQLAlchemyUserRepository(db)
+
+def get_user_repository_factory() -> Callable[[], AbstractContextManager[UserRepository]]:
+    """Para tarefas que rodam depois da resposta, quando a sessão de get_db já fechou."""
+    return _open_user_repository
 
 def get_auth_service(
     repository: UserRepository = Depends(get_user_repository),

@@ -42,3 +42,16 @@ class SQLAlchemyUserRepository(UserRepository):
             raise EmailAlreadyUsed()
         self.db.refresh(db_obj)
         return self._to_domain(db_obj)
+
+    def get_password_hash(self, id: str) -> str | None:
+        # Consulta só a coluna: o objeto já carregado na sessão traria o valor antigo
+        return self.db.query(ModelUser.password_hash).filter(ModelUser.id == id).scalar()
+
+    def update_password_hash(self, id: str, password_hash: str) -> bool:
+        updated = (
+            self.db.query(ModelUser)
+            .filter(ModelUser.id == id)
+            .update({ModelUser.password_hash: password_hash})
+        )
+        self.db.commit()
+        return bool(updated)

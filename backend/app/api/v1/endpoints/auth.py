@@ -1,35 +1,53 @@
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response, status
 from loguru import logger
 from redis.exceptions import RedisError
 
-from app.api.deps import get_auth_service, get_current_user
+from app.api.deps import (
+    get_auth_service,
+    get_current_user,
+    get_user_repository,
+    get_user_repository_factory,
+)
 from app.core.csrf import csrf_token_for, require_csrf, require_trusted_origin
 from app.core.exceptions import AppException, UnauthorizedException
 from app.core.security import (
     SESSION_COOKIE,
     clear_session_cookie,
     get_login_limiter,
+    get_password_reset_limiter,
+    get_password_reset_store,
     get_session_store,
     session_expired,
     set_session_cookie,
 )
 from app.domain.user.entities import User
-from app.domain.user.rules import normalize_email
-from app.domain.user.service import AuthService
+from app.domain.user.password_reset import reset_password, send_reset_link
+from app.domain.user.repository import UserRepository
+from app.domain.user.rules import normalize_email, validate_email
+from app.domain.user.service import AuthService, invalid_credentials
 from app.infrastructure.cache.login_limiter import LoginLimiter
+from app.infrastructure.cache.password_reset_store import PasswordResetStore
 from app.infrastructure.cache.session_store import SessionStore
-from app.schemas.user import LoginRequest, RegisterRequest, UserResponse
+from app.schemas.user import (
+    ForgotPasswordRequest,
+    LoginRequest,
+    RegisterRequest,
+    ResetPasswordRequest,
+    UserResponse,
+)
 
 router = APIRouter()
 
 
-def _too_many_attempts(wait_seconds: int) -> AppException:
+def _too_many_attempts(
+    wait_seconds: int, what: str = "Muitas tentativas de login"
+) -> AppException:
     minutes = -(-wait_seconds // 60)
     unit = "minuto" if minutes == 1 else "minutos"
     return AppException(
-        message=f"Muitas tentativas de login. Tente de novo em {minutes} {unit}.",
+        message=f"{what}. Tente de novo em {minutes} {unit}.",
         code="TOO_MANY_ATTEMPTS",
         status_code=status.HTTP_429_TOO_MANY_REQUESTS,
         headers={"Retry-After": str(wait_seconds)},
@@ -99,6 +117,16 @@ def login(
         raise
 
     token = sessions.create(user.id)
+    # Uma redefinição pode ter trocado a senha depois da conferência acima; a sessão
+    # nasceria válida com a senha antiga.
+    try:
+        unchanged = service.password_unchanged(user)
+    except Exception:
+        _discard(sessions, token)
+        raise
+    if not unchanged:
+        _discard(sessions, token)
+        raise invalid_credentials()
     # Daqui em diante, falha do Redis não muda a resposta
     try:
         limiter.succeeded(email, ip)
@@ -145,3 +173,47 @@ def me(
     if not user:
         raise session_expired()
     return user
+
+
+@router.post(
+    "/forgot-password",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(require_trusted_origin)],
+)
+def forgot_password(
+    data: ForgotPasswordRequest,
+    request: Request,
+    background: BackgroundTasks,
+    open_repository=Depends(get_user_repository_factory),
+    tokens: PasswordResetStore = Depends(get_password_reset_store),
+    limiter: LoginLimiter = Depends(get_password_reset_limiter),
+):
+    email = validate_email(data.email)
+    ip = request.client.host if request.client else "desconhecido"
+    # Conta todo pedido, exista o e-mail ou não. Com o Redis fora, 503 para os dois.
+    wait_seconds = limiter.hit(email, ip)
+    if wait_seconds:
+        raise _too_many_attempts(wait_seconds, "Muitos pedidos")
+
+    background.add_task(send_reset_link, open_repository, tokens, email)
+    return {
+        "detail": (
+            "Se houver uma conta com esse e-mail, enviaremos um link para redefinir "
+            "a senha. Ele vale por 30 minutos."
+        )
+    }
+
+
+@router.post(
+    "/reset-password",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_trusted_origin)],
+)
+def reset(
+    data: ResetPasswordRequest,
+    repository: UserRepository = Depends(get_user_repository),
+    tokens: PasswordResetStore = Depends(get_password_reset_store),
+    sessions: SessionStore = Depends(get_session_store),
+    login_limiter: LoginLimiter = Depends(get_login_limiter),
+):
+    reset_password(repository, tokens, sessions, login_limiter, data.token, data.password)

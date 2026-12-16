@@ -25,7 +25,7 @@ def _registration_failed() -> AppException:
     )
 
 
-def _invalid_credentials() -> UnauthorizedException:
+def invalid_credentials() -> UnauthorizedException:
     return UnauthorizedException(
         message="E-mail ou senha incorretos.", code="INVALID_CREDENTIALS"
     )
@@ -57,14 +57,17 @@ class AuthService:
 
     def authenticate(self, email: str, password: str) -> User:
         if len(password) > rules.PASSWORD_MAX_LENGTH:
-            raise _invalid_credentials()
+            raise invalid_credentials()
 
         user = self.repository.get_by_email(rules.normalize_email(email))
         # Verifica um hash mesmo sem usuário, para gastar o mesmo tempo
         valid = verify_password(password, user.password_hash if user else _dummy_hash())
         if not user or not valid:
-            raise _invalid_credentials()
+            raise invalid_credentials()
         return user
+
+    def password_unchanged(self, user: User) -> bool:
+        return self.repository.get_password_hash(user.id) == user.password_hash
 
     def get_user(self, user_id: str) -> User | None:
         return self.repository.get_by_id(user_id)

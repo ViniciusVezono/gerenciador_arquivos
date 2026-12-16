@@ -90,7 +90,14 @@ def test_every_unsafe_method_is_checked(logged, method):
 
 def test_every_unsafe_route_is_known_to_be_protected():
     """Rota de escrita nova precisa usar get_current_user ou entrar aqui de propósito."""
-    checked_otherwise = {"/auth/register", "/auth/login", "/auth/logout"}
+    checked_otherwise = {
+        "/auth/register",
+        "/auth/login",
+        "/auth/logout",
+        # Sem sessão: conferem a origem; a redefinição é autorizada pelo token do e-mail
+        "/auth/forgot-password",
+        "/auth/reset-password",
+    }
     for route in app.routes:
         methods = getattr(route, "methods", set()) & {"POST", "PUT", "PATCH", "DELETE"}
         if not methods or route.path in checked_otherwise:

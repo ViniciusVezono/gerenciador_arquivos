@@ -44,8 +44,29 @@ class FakeRedis:
     def decr(self, key):
         return self.incr(key, -1)
 
-    def eval(self, script, numkeys, email_key, ip_key, max_pttl):
-        """Equivalente em Python do script de LoginLimiter.succeeded, num passo só."""
+    def get(self, key):
+        if self.ttl(key) == -2:
+            return None
+        return str(self.data[key][0])
+
+    def eval(self, script, numkeys, *args):
+        """Equivalente em Python dos scripts Lua, cada um num passo só."""
+        if numkeys == 1:
+            return self._consume_reset_token(*args)
+        return self._settle_login_success(*args)
+
+    def _consume_reset_token(self, token_key, epoch_prefix):
+        value = self.get(token_key)
+        if value is None:
+            return None
+        self.delete(token_key)
+        user_id, _, epoch = value.rpartition(":")
+        if (self.get(epoch_prefix + user_id) or "0") != epoch:
+            return None
+        self.incr(epoch_prefix + user_id)
+        return user_id
+
+    def _settle_login_success(self, email_key, ip_key, max_pttl):
         self.data.pop(email_key, None)
         ttl = self.ttl(ip_key)
         # O relógio daqui anda em segundos e só quando o teste manda: folga de 1 s

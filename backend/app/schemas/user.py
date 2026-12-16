@@ -25,6 +25,15 @@ class LoginRequest(BaseModel):
     password: Text
 
 
+class ForgotPasswordRequest(BaseModel):
+    email: Text
+
+
+class ResetPasswordRequest(BaseModel):
+    token: Text
+    password: Text
+
+
 class UserResponse(BaseModel):
     """Dados públicos do usuário: o hash da senha nunca sai da API."""
 
