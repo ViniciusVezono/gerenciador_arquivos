@@ -44,6 +44,17 @@ class FakeRedis:
     def decr(self, key):
         return self.incr(key, -1)
 
+    def eval(self, script, numkeys, email_key, ip_key, max_pttl):
+        """Equivalente em Python do script de LoginLimiter.succeeded, num passo só."""
+        self.data.pop(email_key, None)
+        ttl = self.ttl(ip_key)
+        # O relógio daqui anda em segundos e só quando o teste manda: folga de 1 s
+        if ttl < 0 or (ttl - 1) * 1000 > max_pttl:
+            return 0
+        if self.incr(ip_key, -1) <= 0:
+            self.data.pop(ip_key)
+        return 1
+
     def pipeline(self, transaction=True):
         return FakePipeline(self)
 

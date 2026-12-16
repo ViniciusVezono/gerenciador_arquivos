@@ -43,11 +43,6 @@ def test_token_in_query_string_is_not_accepted(api):
     assert response.status_code == 403
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="T05: succeeded() faz DECR e DEL em idas separadas ao Redis; o DEL apaga "
-    "falhas do IP que entram no meio. Remover este marcador junto com a correção.",
-)
 def test_failures_arriving_while_a_success_is_settled_still_count(monkeypatch):
     fake = FakeRedis()
     limiter = LoginLimiter(fake)

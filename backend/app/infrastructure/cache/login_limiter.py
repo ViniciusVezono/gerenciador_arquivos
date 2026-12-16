@@ -1,9 +1,25 @@
 import hashlib
+import time
 
 from redis import Redis
 
 MAX_ATTEMPTS = 5
 WINDOW_SECONDS = 15 * 60
+
+# Um script roda inteiro no Redis: nenhuma tentativa entra entre o DECR e o DEL.
+# Só desconta se a chave do IP existe e não é de uma janela aberta depois do hit
+# (PTTL maior que ARGV[1]).
+_SETTLE_SUCCESS = """
+redis.call('DEL', KEYS[1])
+local pttl = redis.call('PTTL', KEYS[2])
+if pttl < 0 or pttl > tonumber(ARGV[1]) then
+    return 0
+end
+if redis.call('DECR', KEYS[2]) <= 0 then
+    redis.call('DEL', KEYS[2])
+end
+return 1
+"""
 
 
 class LoginLimiter:
@@ -16,6 +32,7 @@ class LoginLimiter:
 
     def __init__(self, redis: Redis):
         self.redis = redis
+        self._hit_at: dict[tuple[str, str], float] = {}
 
     @staticmethod
     def _keys(email: str, ip: str) -> tuple[str, str]:
@@ -30,6 +47,7 @@ class LoginLimiter:
             pipe.incr(key)
             pipe.ttl(key)
         _, email_count, email_ttl, _, ip_count, ip_ttl = pipe.execute()
+        self._hit_at[email, ip] = time.monotonic()
 
         waits = [
             max(ttl, 1)
@@ -41,11 +59,9 @@ class LoginLimiter:
     def succeeded(self, email: str, ip: str) -> None:
         """Zera o e-mail. No IP só desconta esta tentativa: entrar numa conta
         própria não pode liberar novos chutes em contas alheias."""
-        email_key, ip_key = self._keys(email, ip)
-        pipe = self.redis.pipeline(transaction=True)
-        pipe.delete(email_key)
-        pipe.decr(ip_key)
-        _, ip_count = pipe.execute()
-        if ip_count <= 0:
-            # Sem falhas pendentes (e o DECR de uma chave vencida a recria sem TTL)
-            self.redis.delete(ip_key)
+        max_pttl = WINDOW_SECONDS * 1000
+        hit_at = self._hit_at.pop((email, ip), None)
+        if hit_at is not None:
+            # A janela desta tentativa já existia no hit: resta a ela no máximo isto
+            max_pttl -= int((time.monotonic() - hit_at) * 1000)
+        self.redis.eval(_SETTLE_SUCCESS, 2, *self._keys(email, ip), max_pttl)

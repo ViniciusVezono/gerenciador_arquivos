@@ -217,6 +217,33 @@ def test_success_resets_the_email_but_not_the_failures_of_the_ip(api, redis):
     assert int(redis.data[ip_key][0]) == 4
 
 
+def test_success_is_settled_in_a_single_call_to_redis():
+    class OnlyEval:
+        calls = 0
+
+        def eval(self, *args):
+            self.calls += 1
+
+    client = OnlyEval()  # qualquer outro comando levantaria AttributeError
+    LoginLimiter(client).succeeded("ana@exemplo.com", "10.0.0.1")
+    assert client.calls == 1
+
+
+def test_success_from_an_expired_window_does_not_discount_the_new_one(redis, monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr("time.monotonic", lambda: clock[0])
+    slow, others = LoginLimiter(redis), LoginLimiter(redis)
+    assert slow.hit("propria@exemplo.test", "10.0.0.1") == 0
+
+    clock[0] += WINDOW_SECONDS + 5
+    redis.now += WINDOW_SECONDS + 5
+    for n in range(5):
+        assert others.hit(f"alvo{n}@exemplo.test", "10.0.0.1") == 0
+    slow.succeeded("propria@exemplo.test", "10.0.0.1")
+
+    assert others.hit("mais-um@exemplo.test", "10.0.0.1") > 0
+
+
 def test_register_has_no_limit(api):
     for n in range(12):
         assert register(api, email=f"pessoa{n}@exemplo.com").status_code == 201
