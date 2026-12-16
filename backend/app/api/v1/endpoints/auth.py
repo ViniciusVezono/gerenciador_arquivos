@@ -1,4 +1,7 @@
+from uuid import uuid4
+
 from fastapi import APIRouter, Depends, Request, Response, status
+from redis.exceptions import RedisError
 
 from app.api.deps import get_auth_service, get_current_user
 from app.core.security import (
@@ -27,6 +30,15 @@ def _start_session(
     return user
 
 
+def _discard(sessions: SessionStore, token: str | None) -> None:
+    """Apaga uma sessão que não será usada; se o Redis falhar, ela expira pelo TTL."""
+    if token:
+        try:
+            sessions.delete(token)
+        except RedisError:
+            pass
+
+
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 def register(
     data: RegisterRequest,
@@ -35,8 +47,19 @@ def register(
     service: AuthService = Depends(get_auth_service),
     sessions: SessionStore = Depends(get_session_store),
 ):
-    user = service.register(data.name, data.email, data.password)
-    return _start_session(request, response, sessions, user)
+    # A sessão é gravada antes de olhar o e-mail ou criar a conta: com o Redis fora,
+    # a resposta é 503 sem nada criado, igual para e-mail novo ou já cadastrado.
+    user_id = str(uuid4())
+    token = sessions.create(user_id)
+    try:
+        user = service.register(data.name, data.email, data.password, user_id=user_id)
+    except Exception:
+        _discard(sessions, token)
+        raise
+
+    _discard(sessions, request.cookies.get(SESSION_COOKIE))
+    set_session_cookie(response, token)
+    return user
 
 
 @router.post("/login", response_model=UserResponse)

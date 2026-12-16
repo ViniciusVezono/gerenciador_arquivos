@@ -31,7 +31,7 @@ class SQLAlchemyUserRepository(UserRepository):
 
     def create(self, user: DomainUser) -> DomainUser:
         db_obj = ModelUser(
-            name=user.name, email=user.email, password_hash=user.password_hash
+            id=user.id, name=user.name, email=user.email, password_hash=user.password_hash
         )
         self.db.add(db_obj)
         try:

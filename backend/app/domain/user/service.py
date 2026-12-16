@@ -35,7 +35,9 @@ class AuthService:
     def __init__(self, repository: UserRepository):
         self.repository = repository
 
-    def register(self, name: str, email: str, password: str) -> User:
+    def register(
+        self, name: str, email: str, password: str, user_id: str | None = None
+    ) -> User:
         name = rules.normalize_name(name)
         email = rules.validate_email(email)
         # O hash vem antes da consulta para o tempo de resposta não denunciar o e-mail
@@ -45,7 +47,7 @@ class AuthService:
             raise _registration_failed()
         try:
             user = self.repository.create(
-                User(id=None, name=name, email=email, password_hash=password_hash)
+                User(id=user_id, name=name, email=email, password_hash=password_hash)
             )
         except EmailAlreadyUsed:
             raise _registration_failed()
