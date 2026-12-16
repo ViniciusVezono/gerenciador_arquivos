@@ -35,6 +35,8 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Sem isto o front, em outra porta, não lê o tempo de espera do 429
+    expose_headers=["Retry-After"],
 )
 
 # Registra exception handlers

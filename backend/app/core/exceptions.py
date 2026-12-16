@@ -8,10 +8,17 @@ from redis.exceptions import RedisError
 from sqlalchemy.exc import SQLAlchemyError
 
 class AppException(Exception):
-    def __init__(self, message: str, code: str, status_code: int = status.HTTP_400_BAD_REQUEST):
+    def __init__(
+        self,
+        message: str,
+        code: str,
+        status_code: int = status.HTTP_400_BAD_REQUEST,
+        headers: dict[str, str] | None = None,
+    ):
         self.message = message
         self.code = code
         self.status_code = status_code
+        self.headers = headers
 
 class StorageException(AppException):
     def __init__(self, message: str = "Storage operation failed", code: str = "STORAGE_ERROR"):
@@ -31,6 +38,7 @@ async def app_exception_handler(request: Request, exc: AppException):
     return JSONResponse(
         status_code=exc.status_code,
         content={"detail": exc.message, "code": exc.code},
+        headers=exc.headers,
     )
 
 async def general_exception_handler(request: Request, exc: Exception):

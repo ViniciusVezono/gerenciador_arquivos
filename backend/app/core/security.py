@@ -1,7 +1,9 @@
 from fastapi import Depends, Request, Response
 
 from app.core.config import settings
+from app.core.csrf import require_csrf
 from app.core.exceptions import UnauthorizedException
+from app.infrastructure.cache.login_limiter import LoginLimiter
 from app.infrastructure.cache.redis import create_redis_client
 from app.infrastructure.cache.session_store import SessionStore
 
@@ -31,6 +33,10 @@ def get_session_store() -> SessionStore:
     return SessionStore(create_redis_client(), settings.SESSION_TTL_SECONDS)
 
 
+def get_login_limiter() -> LoginLimiter:
+    return LoginLimiter(create_redis_client())
+
+
 def session_expired() -> UnauthorizedException:
     return UnauthorizedException(
         message="Sua sessão expirou. Entre novamente.", code="SESSION_INVALID"
@@ -42,10 +48,14 @@ def get_current_user(
     response: Response,
     sessions: SessionStore = Depends(get_session_store),
 ) -> str:
-    """Id do usuário da sessão. Renova a validade no Redis e no cookie."""
+    """Id do usuário da sessão. Renova a validade no Redis e no cookie.
+
+    Em métodos de escrita, também exige o token CSRF da sessão (403 sem ele).
+    """
     token = request.cookies.get(SESSION_COOKIE)
     user_id = sessions.get_user_id(token) if token else None
     if not user_id:
         raise session_expired()
+    require_csrf(request, token)
     set_session_cookie(response, token)
     return user_id
