@@ -4,6 +4,7 @@ from app.core.config import settings
 from app.core.csrf import require_csrf
 from app.core.exceptions import UnauthorizedException
 from app.infrastructure.cache.login_limiter import LoginLimiter
+from app.infrastructure.cache.password_reset_store import PasswordResetStore
 from app.infrastructure.cache.redis import create_redis_client
 from app.infrastructure.cache.session_store import SessionStore
 
@@ -35,6 +36,14 @@ def get_session_store() -> SessionStore:
 
 def get_login_limiter() -> LoginLimiter:
     return LoginLimiter(create_redis_client())
+
+
+def get_password_reset_limiter() -> LoginLimiter:
+    return LoginLimiter(create_redis_client(), prefix="password_reset_requests")
+
+
+def get_password_reset_store() -> PasswordResetStore:
+    return PasswordResetStore(create_redis_client())
 
 
 def session_expired() -> UnauthorizedException:

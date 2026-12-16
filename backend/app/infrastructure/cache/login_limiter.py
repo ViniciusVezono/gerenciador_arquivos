@@ -30,19 +30,20 @@ class LoginLimiter:
     tentativa e não é estendida pelas bloqueadas.
     """
 
-    def __init__(self, redis: Redis):
+    def __init__(self, redis: Redis, prefix: str = "login_attempts"):
         self.redis = redis
+        self.prefix = prefix
         self._hit_at: dict[tuple[str, str], float] = {}
 
     @staticmethod
-    def _keys(email: str, ip: str) -> tuple[str, str]:
+    def _keys(email: str, ip: str, prefix: str = "login_attempts") -> tuple[str, str]:
         digest = hashlib.sha256(email.encode()).hexdigest()
-        return f"login_attempts:email:{digest}", f"login_attempts:ip:{ip}"
+        return f"{prefix}:email:{digest}", f"{prefix}:ip:{ip}"
 
     def hit(self, email: str, ip: str) -> int:
         """Registra uma tentativa. Devolve 0 se pode seguir, ou os segundos de espera."""
         pipe = self.redis.pipeline(transaction=True)
-        for key in self._keys(email, ip):
+        for key in self._keys(email, ip, self.prefix):
             pipe.set(key, 0, ex=WINDOW_SECONDS, nx=True)
             pipe.incr(key)
             pipe.ttl(key)
@@ -64,4 +65,4 @@ class LoginLimiter:
         if hit_at is not None:
             # A janela desta tentativa já existia no hit: resta a ela no máximo isto
             max_pttl -= int((time.monotonic() - hit_at) * 1000)
-        self.redis.eval(_SETTLE_SUCCESS, 2, *self._keys(email, ip), max_pttl)
+        self.redis.eval(_SETTLE_SUCCESS, 2, *self._keys(email, ip, self.prefix), max_pttl)

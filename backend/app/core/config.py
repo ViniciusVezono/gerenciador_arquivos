@@ -1,4 +1,5 @@
 from typing import List
+from urllib.parse import urlsplit
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -23,6 +24,10 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://redis:6379/0"
     SMTP_HOST: str = "mailpit"
     SMTP_PORT: int = 1025
+    SMTP_FROM: str = "nao-responda@gerenciador.local"
+    # Endereço do frontend usado nos links enviados por e-mail. Vem só daqui, nunca
+    # do header Host da requisição.
+    FRONTEND_URL: str = "http://localhost:3000"
 
     # Sessão: validade renovada a cada uso (padrão: 7 dias)
     SESSION_TTL_SECONDS: int = 7 * 24 * 60 * 60
@@ -43,6 +48,14 @@ class Settings(BaseSettings):
         if "*" in origins:
             raise ValueError("CORS_ORIGINS precisa listar as origens, sem '*'.")
         return origins
+
+    @field_validator("FRONTEND_URL")
+    @classmethod
+    def _absolute_frontend_url(cls, url: str) -> str:
+        parts = urlsplit(url)
+        if parts.scheme not in ("http", "https") or not parts.netloc or parts.query or parts.fragment:
+            raise ValueError("FRONTEND_URL precisa ser uma URL http(s), sem query nem fragmento.")
+        return url.rstrip("/")
 
     @property
     def DATABASE_URL(self) -> str:
