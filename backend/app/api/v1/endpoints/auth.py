@@ -16,12 +16,14 @@ from app.core.security import (
     SESSION_COOKIE,
     clear_session_cookie,
     get_login_limiter,
+    get_password_change_limiter,
     get_password_reset_limiter,
     get_password_reset_store,
     get_session_store,
     session_expired,
     set_session_cookie,
 )
+from app.domain.user import account, rules
 from app.domain.user.entities import User
 from app.domain.user.password_reset import reset_password, send_reset_link
 from app.domain.user.repository import UserRepository
@@ -31,10 +33,13 @@ from app.infrastructure.cache.login_limiter import LoginLimiter
 from app.infrastructure.cache.password_reset_store import PasswordResetStore
 from app.infrastructure.cache.session_store import SessionStore
 from app.schemas.user import (
+    ChangePasswordRequest,
+    ChangePasswordResponse,
     ForgotPasswordRequest,
     LoginRequest,
     RegisterRequest,
     ResetPasswordRequest,
+    UpdateAccountRequest,
     UserResponse,
 )
 
@@ -173,6 +178,56 @@ def me(
     if not user:
         raise session_expired()
     return user
+
+
+@router.patch("/me", response_model=UserResponse)
+def update_me(
+    data: UpdateAccountRequest,
+    user_id: str = Depends(get_current_user),
+    repository: UserRepository = Depends(get_user_repository),
+):
+    return account.rename(repository, user_id, data.name)
+
+
+@router.post("/change-password", response_model=ChangePasswordResponse)
+def change_password(
+    data: ChangePasswordRequest,
+    request: Request,
+    response: Response,
+    user_id: str = Depends(get_current_user),
+    service: AuthService = Depends(get_auth_service),
+    repository: UserRepository = Depends(get_user_repository),
+    sessions: SessionStore = Depends(get_session_store),
+    limiter: LoginLimiter = Depends(get_password_change_limiter),
+):
+    # Senha nova recusada não confere a atual, então não gasta tentativa
+    rules.validate_password(data.new_password)
+    ip = request.client.host if request.client else "desconhecido"
+    # Contada antes de conferir a senha, por usuário e por IP, como no login
+    wait_seconds = limiter.hit(user_id, ip)
+    if wait_seconds:
+        raise _too_many_attempts(wait_seconds, "Muitas tentativas de troca de senha")
+
+    user = service.get_user(user_id)
+    if not user:
+        raise session_expired()
+    token = account.change_password(
+        repository, sessions, user, data.current_password, data.new_password
+    )
+    try:
+        limiter.succeeded(user_id, ip)
+    except RedisError:
+        logger.warning("Não foi possível descontar a tentativa de troca de senha no Redis.")
+
+    # Tira o cookie antigo, que get_current_user renovou nesta resposta
+    del response.headers["set-cookie"]
+    response.headers["Cache-Control"] = "no-store"
+    _discard(sessions, request.cookies.get(SESSION_COOKIE))
+    if not token:
+        clear_session_cookie(response)
+        return {"csrf_token": None}
+    set_session_cookie(response, token)
+    return {"csrf_token": csrf_token_for(token)}
 
 
 @router.post(

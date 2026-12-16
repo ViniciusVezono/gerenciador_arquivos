@@ -24,6 +24,13 @@ class UserRepository(Protocol):
         """Lê o hash atual no banco, sem cache da sessão do ORM."""
         ...
 
-    def update_password_hash(self, id: str, password_hash: str) -> bool:
-        """Troca o hash da senha. Devolve False se o usuário não existe."""
+    def update_name(self, id: str, name: str) -> User | None:
+        """Troca o nome. Devolve o usuário atualizado, ou None se ele não existe."""
+        ...
+
+    def update_password_hash(
+        self, id: str, password_hash: str, expected: str | None = None
+    ) -> bool:
+        """Troca o hash da senha, numa operação só. Com `expected`, só troca se o hash
+        atual ainda for esse. Devolve False se nada foi trocado."""
         ...

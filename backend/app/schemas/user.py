@@ -34,6 +34,19 @@ class ResetPasswordRequest(BaseModel):
     password: Text
 
 
+class UpdateAccountRequest(BaseModel):
+    name: Text
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: Text
+    new_password: Text
+
+
+class ChangePasswordResponse(BaseModel):
+    csrf_token: str | None
+
+
 class UserResponse(BaseModel):
     """Dados públicos do usuário: o hash da senha nunca sai da API."""
 

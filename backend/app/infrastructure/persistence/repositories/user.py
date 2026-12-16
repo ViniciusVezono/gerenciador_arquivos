@@ -47,11 +47,17 @@ class SQLAlchemyUserRepository(UserRepository):
         # Consulta só a coluna: o objeto já carregado na sessão traria o valor antigo
         return self.db.query(ModelUser.password_hash).filter(ModelUser.id == id).scalar()
 
-    def update_password_hash(self, id: str, password_hash: str) -> bool:
-        updated = (
-            self.db.query(ModelUser)
-            .filter(ModelUser.id == id)
-            .update({ModelUser.password_hash: password_hash})
-        )
+    def update_name(self, id: str, name: str) -> DomainUser | None:
+        self.db.query(ModelUser).filter(ModelUser.id == id).update({ModelUser.name: name})
+        self.db.commit()
+        return self.get_by_id(id)
+
+    def update_password_hash(
+        self, id: str, password_hash: str, expected: str | None = None
+    ) -> bool:
+        query = self.db.query(ModelUser).filter(ModelUser.id == id)
+        if expected is not None:
+            query = query.filter(ModelUser.password_hash == expected)
+        updated = query.update({ModelUser.password_hash: password_hash})
         self.db.commit()
         return bool(updated)
