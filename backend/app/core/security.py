@@ -42,6 +42,10 @@ def get_password_reset_limiter() -> LoginLimiter:
     return LoginLimiter(create_redis_client(), prefix="password_reset_requests")
 
 
+def get_password_change_limiter() -> LoginLimiter:
+    return LoginLimiter(create_redis_client(), prefix="password_change_attempts")
+
+
 def get_password_reset_store() -> PasswordResetStore:
     return PasswordResetStore(create_redis_client())
 
