@@ -1,4 +1,6 @@
 """Critérios de aceite da T04 que test_auth.py não cobria diretamente."""
+import pytest
+
 from app.core.security import SESSION_COOKIE
 from tests.api.test_auth import LOGIN, api, image_file, redis, register  # noqa: F401
 
@@ -48,3 +50,21 @@ def test_expired_session_is_refused_on_every_image_route(api, redis):  # noqa: F
 
     assert [r.status_code for r in responses] == [401] * 4
     assert {r.json()["code"] for r in responses} == {"SESSION_INVALID"}
+
+
+@pytest.mark.parametrize(
+    "method,url,field",
+    [
+        ("get", "/images/?skip=valor-privado", "skip"),
+        ("get", "/images/valor-privado", "image_id"),
+        ("delete", "/images/valor-privado", "image_id"),
+    ],
+)
+def test_422_on_image_routes_does_not_echo_the_value(api, method, url, field):  # noqa: F811
+    register(api)
+
+    response = api.request(method, url)
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == f"{field}: Deve ser um número inteiro."
+    assert "valor-privado" not in response.text
