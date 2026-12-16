@@ -11,6 +11,7 @@ from app.api.deps import get_user_repository_factory
 from app.core.config import Settings, settings
 from app.core.security import (
     SESSION_COOKIE,
+    get_login_limiter,
     get_password_reset_limiter,
     get_password_reset_store,
     get_session_store,
@@ -422,3 +423,63 @@ def test_smtp_message_has_the_link(monkeypatch):
     assert from_addr == settings.SMTP_FROM
     assert to_addrs == [EMAIL]
     assert "http://front/redefinir-senha?token=abc" in message.get_content()
+
+
+@pytest.mark.parametrize(
+    "email",
+    [f"a{c}b@exemplo.com" for c in '<>()[],;:"\\'] + ["<ana@exemplo.com>", "(1)ana@exemplo.com"],
+)
+def test_address_syntax_is_refused_on_register_and_forgot(client, outbox, email):
+    assert register(client, email=email).json()["code"] == "INVALID_EMAIL"
+    assert forgot(client, email).json()["code"] == "INVALID_EMAIL"
+    assert outbox == []
+
+
+@pytest.mark.parametrize("to", ["<ana@exemplo.com>", "a<ana@exemplo.com>", "(1)ana@exemplo.com"])
+def test_smtp_refuses_a_stored_address_that_reads_as_another(monkeypatch, to):
+    from app.infrastructure.email import smtp
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("não deveria conectar")
+
+    monkeypatch.setattr(smtp, "SMTP", unexpected)
+    with pytest.raises(ValueError):
+        smtp.send_password_reset_email(to, "http://front/link")
+
+
+def test_reset_clears_the_login_limit_of_the_email_but_not_of_the_ip(client, outbox, redis):  # noqa: F811
+    token = new_token(client, outbox)
+    for _ in range(5):
+        assert login(client, "senha-errada").status_code == 401
+    assert login(client, LOGIN["password"]).status_code == 429
+    email_key, ip_key = LoginLimiter._keys(EMAIL, "desconhecido")
+    ip_count = redis.get(ip_key)
+
+    assert reset(client, token).status_code == 204
+
+    assert email_key not in redis.data
+    assert redis.get(ip_key) == ip_count
+    # O IP continua bloqueado; de outro IP, a senha nova entra na hora
+    assert login(client, NEW_PASSWORD).status_code == 429
+
+    async def from_other_ip(scope, receive, send):
+        await app({**scope, "client": ("10.0.0.9", 1234)}, receive, send)
+
+    assert login(TestClient(from_other_ip), NEW_PASSWORD).status_code == 200
+
+
+def test_refused_reset_does_not_clear_the_login_limit(client, outbox, redis):  # noqa: F811
+    token = new_token(client, outbox)
+    for _ in range(5):
+        login(client, "senha-errada")
+
+    assert reset(client, token, "curta").status_code == 400
+    assert reset(client, "inventado").status_code == 400
+    assert redis.get(LoginLimiter._keys(EMAIL, "desconhecido")[0]) == "5"
+
+
+def test_reset_succeeds_if_clearing_the_login_limit_fails(client, outbox):
+    token = new_token(client, outbox)
+    app.dependency_overrides[get_login_limiter] = lambda: LoginLimiter(DownRedis())
+
+    assert reset(client, token).status_code == 204

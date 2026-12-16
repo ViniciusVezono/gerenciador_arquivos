@@ -6,7 +6,10 @@ PASSWORD_MIN_LENGTH = 8
 PASSWORD_MAX_LENGTH = 128
 NAME_MAX_LENGTH = 80
 EMAIL_MAX_LENGTH = 254
-_EMAIL_FORMAT = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+# Fora os caracteres de sintaxe de endereço: com eles o SMTP lê `a<x@y.z>` e
+# `(1)x@y.z` como x@y.z e entrega em outra caixa
+_EMAIL_CHAR = r'[^@\s<>()\[\],;:"\\]'
+_EMAIL_FORMAT = re.compile(rf"{_EMAIL_CHAR}+@{_EMAIL_CHAR}+\.{_EMAIL_CHAR}+")
 
 
 def validate_password(password: str) -> None:

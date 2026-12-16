@@ -77,9 +77,6 @@ def test_link_goes_to_the_address_of_the_account(client, recipients):
     assert recipients == [VICTIM]
 
 
-@pytest.mark.xfail(
-    strict=True, reason="T06: o smtplib reinterpreta o destinatário e entrega em outra caixa"
-)
 @pytest.mark.parametrize(
     "email", [f"<{VICTIM}>", f"a<{VICTIM}>", f"(1){VICTIM}"], ids=["colchetes", "nome", "comentario"]
 )

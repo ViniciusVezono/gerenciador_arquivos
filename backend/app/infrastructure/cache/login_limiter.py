@@ -57,6 +57,10 @@ class LoginLimiter:
         ]
         return max(waits, default=0)
 
+    def clear_email(self, email: str) -> None:
+        """Zera as tentativas do e-mail, sem tocar nos contadores por IP."""
+        self.redis.delete(self._keys(email, "", self.prefix)[0])
+
     def succeeded(self, email: str, ip: str) -> None:
         """Zera o e-mail. No IP só desconta esta tentativa: entrar numa conta
         própria não pode liberar novos chutes em contas alheias."""

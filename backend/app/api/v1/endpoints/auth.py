@@ -214,5 +214,6 @@ def reset(
     repository: UserRepository = Depends(get_user_repository),
     tokens: PasswordResetStore = Depends(get_password_reset_store),
     sessions: SessionStore = Depends(get_session_store),
+    login_limiter: LoginLimiter = Depends(get_login_limiter),
 ):
-    reset_password(repository, tokens, sessions, data.token, data.password)
+    reset_password(repository, tokens, sessions, login_limiter, data.token, data.password)
