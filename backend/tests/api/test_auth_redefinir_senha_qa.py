@@ -10,6 +10,7 @@ from contextlib import nullcontext
 import pytest
 
 from app.api.deps import get_user_repository_factory
+from app.domain.user import password_reset
 from app.core.security import get_password_reset_limiter, get_password_reset_store
 from app.infrastructure.cache.login_limiter import LoginLimiter
 from app.infrastructure.cache.password_reset_store import PasswordResetStore
@@ -84,3 +85,19 @@ def test_link_never_goes_to_an_address_other_than_the_account_one(client, recipi
     # Serve para as duas correções possíveis: recusar o formato ou não enviar
     register_and_ask_for_link(client, email)
     assert set(recipients) <= {email}
+
+
+def test_used_link_does_not_clear_the_login_limit(client, redis, monkeypatch):  # noqa: F811
+    links = []
+    monkeypatch.setattr(
+        password_reset, "send_password_reset_email", lambda to, link: links.append(link)
+    )
+    register_and_ask_for_link(client, VICTIM)
+    body = {"token": links[0].split("token=")[1], "password": "outra-ficticia-QA"}
+    assert client.post("/auth/reset-password", json=body).status_code == 204
+
+    email_key, _ = LoginLimiter._keys(VICTIM, "")
+    redis.set(email_key, 5, ex=900)
+
+    assert client.post("/auth/reset-password", json=body).status_code == 400
+    assert redis.get(email_key) == "5"
