@@ -33,6 +33,10 @@ services:
   redis:
     image: redis:7-alpine
     container_name: gerenciador_redis
+    # Persiste as sessões para sobreviverem a "docker compose down" e "up"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
     environment:
       - TZ=America/Sao_Paulo
     ports:
@@ -90,3 +94,4 @@ services:
 volumes:
   postgres_data:
   ministack_data:
+  redis_data:
